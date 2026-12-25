@@ -1,0 +1,267 @@
+/* Only for the admin pages, so nobody else downloads it. */
+.admin-nav {
+  display: grid;
+  grid-template-columns: repeat(3, auto);
+  justify-content: space-between;
+  border-bottom: 2px solid var(--color-ink);
+}
+.admin-nav a {
+  display: inline-flex;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 6px solid transparent;
+  font-family: var(--font-sign);
+  font-size: 1.375rem;
+  font-weight: 500;
+  line-height: 1;
+}
+.admin-nav a:hover {
+  border-bottom-color: var(--color-paving);
+}
+.admin-nav a[aria-current='page'] {
+  border-bottom-color: var(--color-safety);
+  font-weight: 600;
+}
+@media (min-width: 40rem) {
+  .admin-nav {
+    display: flex;
+    justify-content: start;
+    gap: 2rem;
+  }
+}
+
+/* How much of something is taken: a lit part on a dim track. */
+.meter {
+  display: block;
+  height: 0.5rem;
+  border-radius: 0.25rem;
+  background: linear-gradient(to right, var(--color-lamp) calc(var(--share) * 100%), rgb(255 246 228 / 0.18) 0);
+}
+
+/* Money and seats, day by day. Columns like lamps; the one that is pointed at turns yellow. */
+.day-charts {
+  --gutter: 3.75rem;
+}
+@media (min-width: 40rem) {
+  .day-charts {
+    --note-from: 7.5rem; /* beside the title of the chart, not on top of it */
+  }
+}
+.day-charts:has(> input:focus-visible) {
+  outline: 3px solid var(--color-safety);
+  outline-offset: 0.75rem;
+}
+.day-chart + .day-chart {
+  margin-top: 3.75rem;
+}
+.day-plot {
+  position: relative;
+  height: 11rem;
+  margin-top: 1.25rem;
+  margin-bottom: 2.25rem; /* the names of the days */
+}
+.day-tick {
+  position: absolute;
+  inset: auto 0 calc(var(--at) * 100%) var(--gutter);
+  height: 1px;
+  background: rgb(255 255 255 / 0.14);
+}
+.day-tick > span {
+  position: absolute;
+  top: 50%;
+  right: calc(100% + 0.625rem);
+  color: rgb(255 255 255 / 0.7);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transform: translateY(-50%);
+}
+.day-columns {
+  position: absolute;
+  inset: 0 0 0 var(--gutter);
+  display: flex;
+  touch-action: pan-y;
+}
+.day-column {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: center;
+  padding-inline: 1px;
+}
+.day-column > :first-child {
+  width: 100%;
+  max-width: 1.5rem;
+  height: calc(var(--share) * 100%);
+  border-radius: 4px 4px 0 0;
+  background: var(--color-lamp);
+}
+.day-column[data-pointed='true'] > :first-child {
+  background: var(--color-safety);
+}
+.day-name {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 50%;
+  color: rgb(255 255 255 / 0.7);
+  font-size: 0.9375rem;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.day-note {
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: clamp(var(--note-from, 0rem), calc(var(--at) * 100% - 7.5rem), calc(100% - 15rem));
+  z-index: 1;
+  width: 15rem;
+  padding: 0.5rem 0.75rem 0.625rem;
+  border-radius: 3px;
+  background: var(--color-lamp);
+  color: var(--color-ink);
+  line-height: 1.35;
+  pointer-events: none;
+}
+.day-note strong {
+  font-family: var(--font-sign);
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+
+/* The stations on the map, with their codes on small signs. */
+.station-map {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid var(--color-ink);
+  border-radius: 3px;
+  aspect-ratio: 4 / 3;
+}
+.station-map > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.station-map-land {
+  fill: #e3e0d4;
+}
+.station-map line {
+  stroke: var(--color-ink);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+.station-map circle {
+  fill: var(--color-enamel);
+  stroke: var(--color-ink);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+.station-map circle[data-marked] {
+  fill: var(--color-safety);
+}
+.station-map > span {
+  position: absolute;
+  top: calc(var(--y) * 100% - 0.75rem);
+  left: calc(var(--x) * 100%);
+  padding: 0.125rem 0.375rem 0.25rem;
+  border: 1.5px solid var(--color-ink);
+  border-bottom: 4px solid var(--color-safety);
+  border-radius: 2px;
+  background: var(--color-enamel);
+  font-family: var(--font-sign);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1;
+  transform: translate(-50%, -100%);
+}
+
+/* The day of every train, from midnight to midnight. Too narrow to read on a phone. */
+.roster {
+  display: none;
+}
+@media (min-width: 48rem) {
+  .roster {
+    display: grid;
+    gap: 0.375rem;
+    margin-bottom: 2.5rem;
+  }
+}
+.roster-hours,
+.roster-day {
+  position: relative;
+  margin-left: 5rem;
+}
+.roster-hours {
+  height: 1.5rem;
+  color: rgb(255 255 255 / 0.7);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.roster-hours > span {
+  position: absolute;
+  left: calc(var(--at) * 100%);
+  transform: translateX(calc(var(--at) * -100%));
+}
+.roster-train {
+  position: relative;
+}
+.roster-train > :first-child {
+  position: absolute;
+  inset: 0 auto 0 0;
+  display: flex;
+  align-items: center;
+  width: 4.5rem;
+}
+.roster-day {
+  height: 3rem;
+  overflow: hidden;
+  border-radius: 3px;
+  background: repeating-linear-gradient(to right, rgb(255 255 255 / 0.16) 0 1px, transparent 1px 12.5%), var(--color-flap);
+}
+.roster-trip {
+  position: absolute;
+  inset-block: 0.25rem;
+  left: calc(var(--from) * 100%);
+  width: calc((var(--to) - var(--from)) * 100% - 2px);
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--color-lamp);
+  color: var(--color-ink);
+  font-family: var(--font-sign);
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  container-type: inline-size;
+}
+.roster-trip:hover:not(:disabled) {
+  background: var(--color-safety);
+}
+.roster-trip:disabled {
+  background: var(--color-steel);
+  color: var(--color-lamp);
+  cursor: default;
+}
+.roster-trip[data-from='yesterday'] {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+.roster-trip[data-until='tomorrow'] {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+/* Only as much as there is room for: "IST → ANK", "→ ANK" or nothing. */
+@container (width < 5.5rem) {
+  .roster-start {
+    display: none;
+  }
+}
+@container (width < 3.25rem) {
+  .roster-name {
+    display: none;
+  }
+}

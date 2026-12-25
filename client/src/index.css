@@ -1,0 +1,927 @@
+@import '@fontsource/barlow/400.css';
+@import '@fontsource/barlow/500.css';
+@import '@fontsource/barlow/600.css';
+@import '@fontsource/barlow-condensed/500.css';
+@import '@fontsource/barlow-condensed/600.css';
+@import 'tailwindcss';
+
+/* The colours are the paint colours of the 3D models, so the page and the station match. */
+@theme {
+  --color-safety: #f5b700; /* the platform safety line: the only accent colour */
+  --color-ink: #15181c;
+  --color-board: #0d1013;
+  --color-flap: #1d2023;
+  --color-steel: #4b5359;
+  --color-paving: #d3d2ca;
+  --color-enamel: #f6f5ef;
+  --color-lamp: #fff6e4;
+
+  /* The four states of a seat, the same in 2D and in 3D. */
+  --color-available: #f2f2ee;
+  --color-selected: #f6b90c;
+  --color-held: #8fa1b3;
+  --color-booked: #3a3f45;
+
+  --font-sans: 'Barlow', system-ui, sans-serif;
+  --font-sign: 'Barlow Condensed', 'Barlow', system-ui, sans-serif;
+}
+
+body {
+  background: var(--color-enamel);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 3px;
+}
+.on-board :focus-visible {
+  outline-color: var(--color-safety);
+}
+
+/* A platform edge: the yellow line, then the raised dots people feel with their feet. */
+.platform-edge {
+  height: 28px;
+  background:
+    radial-gradient(circle at 7px 7px, rgb(21 24 28 / 0.22) 3px, transparent 3.5px) 0 0 / 14px 14px,
+    var(--color-safety);
+}
+
+.select-arrow {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2315181c' stroke-width='3'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
+  background-position: right 0.5rem center;
+  background-size: 1.25rem;
+  background-repeat: no-repeat;
+}
+.on-board .select-arrow {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff6e4' stroke-width='3'%3E%3Cpath d='m5 9 7 7 7-7'/%3E%3C/svg%3E");
+}
+
+/* While another page is being downloaded. Waits a moment, so fast loads show nothing. */
+.page-loading {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 30;
+  height: 4px;
+  background: var(--color-safety);
+  transform-origin: left;
+  animation: page-loading 2s 200ms ease-out both;
+}
+@keyframes page-loading {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/*
+ * Split flaps. The cards lie under each other in a strip that jumps up one card at a time, while a
+ * dark leaf falls over them at every jump. Only transforms move, so a full board stays smooth.
+ */
+.flap {
+  --card: 1.22em;
+  --turn: 80ms;
+  position: relative;
+  display: inline-block;
+  height: var(--card);
+  min-width: 0.72em;
+  overflow: hidden;
+  border-radius: 0.08em;
+  line-height: var(--card);
+  text-align: center;
+  color: var(--color-lamp);
+  background: linear-gradient(to bottom, var(--color-flap) 50%, #262a2e 50%);
+}
+.flap::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 0.5px) 0 auto;
+  height: 1px;
+  background: rgb(0 0 0 / 0.55);
+}
+.flap-word {
+  display: block;
+  width: 100%;
+  padding-inline: 0.2em;
+  text-align: left;
+}
+.flap-cards {
+  display: block;
+  transform: translateY(calc(var(--steps) * -1 * var(--card)));
+  animation: flap-cards calc(var(--steps) * var(--turn)) var(--delay) both;
+}
+.flap-cards > span {
+  display: block;
+  height: var(--card);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@keyframes flap-cards {
+  from {
+    transform: translateY(0);
+  }
+}
+.flap-leaf {
+  position: absolute;
+  inset: 0 0 50%;
+  background: linear-gradient(to bottom, #2b2f33, #121416);
+  transform: rotateX(90deg);
+  transform-origin: bottom;
+  animation: flap-leaf var(--turn) linear var(--delay) var(--steps);
+}
+@keyframes flap-leaf {
+  from {
+    transform: perspective(3em) rotateX(0deg);
+  }
+  to {
+    transform: perspective(3em) rotateX(-180deg);
+  }
+}
+.hold-timer[data-hurry='true'] .flap,
+.hold-timer[data-hurry='true'] .flap-leaf {
+  background: var(--color-safety);
+  color: var(--color-ink);
+}
+
+/* The steps of a booking, drawn as the line map above a carriage door. */
+.line-map {
+  display: flex;
+}
+.line-map > li {
+  position: relative;
+  flex: 1 1 auto; /* narrow screens: the same room between the names, however long they are */
+  padding-top: 1.4rem;
+}
+.line-map > li:last-child {
+  flex: none;
+}
+.line-map > li:not(:last-child)::before {
+  content: '';
+  position: absolute;
+  inset: 0.375rem 0 auto;
+  height: 0.375rem;
+  background: var(--color-paving);
+}
+.line-map > li[data-state='passed']::before {
+  background: var(--color-ink);
+}
+.line-map > li::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 3px solid var(--color-paving);
+  border-radius: 50%;
+  background: var(--color-enamel);
+}
+.line-map > li[data-state='passed']::after {
+  border-color: var(--color-ink);
+}
+.line-map > li[data-state='here']::after {
+  border-color: var(--color-ink);
+  background: var(--color-safety);
+}
+.line-stop {
+  display: inline-flex;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  align-items: flex-start;
+  padding-top: 0.25rem;
+  font-family: var(--font-sign);
+  font-size: 1.0625rem;
+  font-weight: 500;
+  line-height: 1.1;
+}
+.line-map > li[data-state='here'] .line-stop {
+  font-weight: 600;
+}
+.line-map > li[data-state='ahead'] .line-stop {
+  color: var(--color-steel);
+}
+@media (min-width: 40rem) {
+  .line-map > li:not(:last-child) {
+    flex-basis: 0;
+  }
+  .line-stop {
+    font-size: 1.25rem;
+  }
+}
+
+/* The train from the side, with a yellow band above the windows of first class, as on real trains. */
+.train {
+  display: flex;
+  gap: 4px;
+  padding-bottom: 6px;
+  border-bottom: 5px solid var(--color-ink);
+}
+.train-carriages {
+  display: flex;
+  flex: 1;
+  flex-direction: row-reverse;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto; /* up to 12 carriages */
+  /* Room for the focus ring, which would be cut off at the edge. */
+  margin: -6px 0 -6px -6px;
+  padding: 6px 0 6px 6px;
+}
+.train-carriage {
+  display: grid;
+  flex: 1 0 0;
+  align-content: start;
+  gap: 0.375rem;
+  padding: 0.5rem 0.375rem 0.4rem;
+  border: 2px solid var(--color-ink);
+  border-top-width: 7px;
+  border-radius: 5px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.train-carriage[data-class='FIRST'] {
+  border-top-color: var(--color-safety);
+}
+.train-carriage:hover,
+.train-carriage[data-pointed='true'] {
+  background: var(--color-paving);
+}
+.train-windows {
+  height: 0.75rem;
+  background: repeating-linear-gradient(to right, var(--color-steel) 0 0.75rem, transparent 0.75rem 1rem);
+}
+.train-carriage[aria-selected='true'] {
+  background: var(--color-ink);
+  color: var(--color-enamel);
+}
+.train-carriage[aria-selected='true'] .train-windows {
+  background: repeating-linear-gradient(to right, #ffe9b0 0 0.75rem, transparent 0.75rem 1rem); /* the lights are on */
+}
+.train-nose {
+  position: relative;
+  flex: none;
+  width: clamp(1.75rem, 8vw, 4rem);
+}
+.train-nose svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* One carriage from above. Upright on a phone, with the front at the top. */
+.plan {
+  --seat: 3rem;
+  --wall: 0.875rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: fit-content;
+  min-height: 48rem;
+  margin-inline: auto;
+  padding-inline: var(--wall);
+  border: 3px solid var(--color-ink);
+  border-radius: 2.25rem 2.25rem 0.75rem 0.75rem;
+  background: var(--color-paving);
+}
+.plan[data-class='FIRST'] {
+  --seat: 3.5rem;
+}
+.plan-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.plan-after-aisle {
+  margin-left: 2.5rem;
+}
+/* The entrance at each end, with a yellow step at both doors. */
+.plan-end {
+  display: grid;
+  flex: none;
+  place-items: center;
+  height: 2.75rem;
+  margin-inline: calc(var(--wall) * -1);
+  background:
+    linear-gradient(var(--color-safety), var(--color-safety)) left center / 0.375rem 1.75rem no-repeat,
+    linear-gradient(var(--color-safety), var(--color-safety)) right center / 0.375rem 1.75rem no-repeat;
+}
+.plan-front {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--color-steel);
+}
+.plan-front svg {
+  transform: rotate(-90deg);
+}
+
+.seat {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--seat);
+  height: var(--seat);
+  border: 2px solid var(--color-steel);
+  border-bottom-width: 7px; /* the back of the seat: everyone faces the front */
+  border-radius: 0.5rem 0.5rem 0.25rem 0.25rem;
+  background: var(--color-available);
+  font-family: var(--font-sign);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 120ms;
+}
+.seat[data-state='available']:hover {
+  border-color: var(--color-ink);
+  background: #fff;
+}
+.seat[data-state='selected'] {
+  border-color: var(--color-ink);
+  background: var(--color-selected);
+}
+.seat[data-state='held'] {
+  border-color: #6d7f91;
+  background: var(--color-held);
+  cursor: not-allowed;
+}
+.seat[data-state='booked'] {
+  border-color: var(--color-booked);
+  background: var(--color-booked);
+  color: #aab0b6;
+  cursor: not-allowed;
+}
+.seat-badge {
+  position: absolute;
+  top: -0.5rem;
+  right: -0.5rem;
+  display: grid;
+  place-items: center;
+  width: 1.375rem;
+  height: 1.375rem;
+  border-radius: 50%;
+  background: var(--color-ink);
+  color: var(--color-enamel);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+}
+.seat-badge[data-passenger]::before {
+  content: attr(data-passenger);
+}
+.seat-sample {
+  --seat: 1.875rem;
+  border-bottom-width: 5px;
+  cursor: inherit;
+}
+.seat-sample svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* On a wide screen the carriage lies down, the front on the right. */
+@media (min-width: 75rem) {
+  .plan {
+    flex-direction: row-reverse;
+    gap: 0.25rem;
+    width: 100%;
+    min-height: 0;
+    padding-inline: 0;
+    padding-block: var(--wall);
+    border-radius: 0.75rem 2.25rem 2.25rem 0.75rem;
+  }
+  .plan-row {
+    flex-direction: column;
+  }
+  .plan-after-aisle {
+    margin-top: 2.25rem;
+    margin-left: 0;
+  }
+  .plan-end {
+    width: 2.25rem;
+    height: auto;
+    margin-block: calc(var(--wall) * -1);
+    margin-inline: 0;
+    background:
+      linear-gradient(var(--color-safety), var(--color-safety)) center top / 1.5rem 0.375rem no-repeat,
+      linear-gradient(var(--color-safety), var(--color-safety)) center bottom / 1.5rem 0.375rem no-repeat;
+  }
+  .plan-front span {
+    display: none;
+  }
+  .plan-front svg {
+    transform: none;
+  }
+  .seat:not(.seat-sample) {
+    border-bottom-width: 2px;
+    border-left-width: 7px;
+    border-radius: 0.25rem 0.5rem 0.5rem 0.25rem;
+  }
+}
+
+/*
+ * The 3D view. The picture is as wide as the window and runs behind the summary, while the text
+ * keeps its column. Nothing around it may be positioned, or it would only be as wide as that.
+ */
+.stage {
+  --stage: clamp(20rem, 54svh, 30rem);
+  height: var(--stage);
+  scroll-margin-block: 0.75rem 6.5rem; /* the bar at the bottom of a phone */
+}
+@media (min-width: 64rem) {
+  .stage {
+    scroll-margin-bottom: 0.75rem;
+  }
+}
+.stage-picture {
+  position: absolute;
+  inset-inline: 0;
+  height: var(--stage);
+  touch-action: pan-y pinch-zoom; /* swiping up and down still scrolls the page */
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 400ms;
+}
+.stage-picture:active {
+  cursor: grabbing;
+}
+.stage[data-ready='false'] .stage-picture {
+  opacity: 0;
+}
+.stage-waiting {
+  display: grid;
+  height: 100%;
+  place-items: center;
+}
+.stage[data-ready='false'] .stage-column {
+  margin-top: calc(var(--stage) * -1);
+}
+.stage-tools {
+  position: relative;
+  height: var(--stage);
+  pointer-events: none;
+}
+.stage-button {
+  position: absolute;
+  display: inline-flex;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding-inline: 0.875rem;
+  border: 2px solid var(--color-ink);
+  border-radius: 2px;
+  background: var(--color-enamel);
+  font-size: 1.125rem;
+  font-weight: 500;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.stage-button:hover {
+  background: var(--color-ink);
+  color: var(--color-enamel);
+}
+.stage-back {
+  top: 0.75rem;
+  left: 0;
+}
+.stage-view {
+  bottom: 0.75rem;
+  left: 0;
+}
+.stage-steps {
+  position: absolute;
+  right: 0;
+  bottom: 0.75rem;
+  display: flex;
+  gap: 0.5rem;
+}
+.stage-steps .stage-button {
+  position: static;
+  padding-inline: 0.5rem;
+}
+/* Only seen by screen readers. Where the keyboard is shows in the picture. */
+.stage-keys {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin-top: calc(var(--stage) * -0.5);
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.stage-column:has(.stage-keys :focus-visible) .stage-picture {
+  outline: 3px solid var(--color-ink);
+  outline-offset: -3px;
+}
+/* Text above places in the picture. The scene moves it there, and only then it shows. */
+.stage-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.stage-labels > * {
+  position: absolute;
+  visibility: hidden;
+  width: max-content;
+  background: var(--color-ink);
+  color: var(--color-enamel);
+}
+.stage-number {
+  min-width: 1.75rem;
+  padding: 0.2rem 0.4rem 0.25rem;
+  border-radius: 3px;
+  font-family: var(--font-sign);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+}
+.stage-number[data-pointed='true'] {
+  background: var(--color-safety);
+  color: var(--color-ink);
+}
+/* Small row numbers under the open side of the carriage, when the camera has arrived there. */
+.stage-row {
+  padding: 0.0625rem 0.3125rem 0.125rem;
+  border-radius: 2px;
+  font-family: var(--font-sign);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.1;
+  transition: opacity 200ms;
+}
+.stage-labels:not([data-arrived='true']) > .stage-row {
+  opacity: 0;
+}
+.stage-badge {
+  display: grid;
+  width: 1.375rem;
+  height: 1.375rem;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.stage-label {
+  padding: 0.375rem 0.625rem 0.5rem;
+  border-radius: 3px;
+  line-height: 1.3;
+}
+.stage-label strong {
+  font-family: var(--font-sign);
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+
+/* The world behind the home page. It stands still while the page scrolls over it. */
+.world {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: url('/world.svg') 62% 0 / cover no-repeat; /* on a narrow screen, Türkiye stays in the picture */
+}
+
+/*
+ * The walk along the next train. The picture stays in the window while the signs scroll past it. A
+ * sign is at its place when its part of the page fills the window.
+ */
+.walk {
+  position: relative;
+}
+.walk-stage {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  pointer-events: none;
+  transition: opacity 500ms;
+}
+.walk-stage[data-ready='false'] {
+  opacity: 0;
+}
+.walk-stops {
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+.walk:not([data-flat='true']) .walk-stops {
+  position: relative;
+  margin-top: -50svh; /* the first sign comes half a window after the picture */
+}
+.walk:not([data-flat='true']) .walk-stop {
+  display: flex;
+  align-items: flex-end;
+  height: 100svh;
+  padding-block: 1.25rem;
+}
+.walk[data-flat='true'] .walk-stops {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+  padding-bottom: 2.5rem;
+}
+@media (min-width: 40rem) {
+  .walk-stops {
+    padding-inline: 2rem;
+  }
+}
+@media (min-width: 64rem) {
+  .walk:not([data-flat='true']) .walk-stop {
+    align-items: center;
+    justify-content: flex-end;
+  }
+}
+
+/* Like the signs along a platform: white enamel in a steel frame, with a yellow line at the foot. */
+.enamel-sign {
+  width: 100%;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding: 1.125rem 1.25rem 2rem;
+  border: 2px solid var(--color-ink);
+  border-radius: 4px;
+  background: linear-gradient(var(--color-safety), var(--color-safety)) bottom / 100% 0.75rem no-repeat, var(--color-enamel);
+}
+.walk[data-flat='true'] .enamel-sign {
+  height: 100%;
+}
+@media (min-width: 64rem) {
+  .walk:not([data-flat='true']) .enamel-sign {
+    width: 23rem;
+    margin-inline: 0;
+  }
+}
+
+/* The small train on the map of the world. */
+.ride {
+  position: relative;
+  height: clamp(22rem, 58svh, 40rem);
+  overflow: hidden;
+}
+.ride-view {
+  position: absolute;
+  inset: 0;
+  transition: opacity 500ms;
+}
+.ride-view > :first-child,
+.ride-line {
+  mask-image: linear-gradient(transparent, #000 4.5rem); /* the map begins softly under the heading */
+}
+.ride-view[data-ready='false'] {
+  opacity: 0;
+}
+.ride-view[data-covered='true'] {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 500ms,
+    visibility 0s 500ms;
+}
+.ride-land,
+.ride-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ride-land {
+  fill: #e3e0d4;
+}
+.ride-line > * {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 6px;
+  vector-effect: non-scaling-stroke;
+}
+.ride-line > [data-part='passed'] {
+  stroke: var(--color-safety);
+}
+.ride-line > [data-part='train'] {
+  stroke-width: 14px;
+  stroke-linejoin: round;
+}
+.ride-line > circle {
+  fill: var(--color-enamel);
+  stroke-width: 4px;
+}
+.ride-signs {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ride-signs > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  visibility: hidden;
+  width: max-content;
+  font-family: var(--font-sign);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.ride-signs > *::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(var(--post) - 1.5px);
+  width: 3px;
+  height: 30px;
+  background: var(--color-ink);
+}
+.ride-sign {
+  padding: 0.3125rem 0.625rem 0.5625rem;
+  border: 2px solid var(--color-ink);
+  border-radius: 3px;
+  background: linear-gradient(var(--color-safety), var(--color-safety)) bottom / 100% 0.25rem no-repeat, var(--color-enamel);
+}
+/* On a phone a long sign would cover the line. The times are on the board below as well. */
+@media (max-width: 39.99rem) {
+  .ride-sign-time {
+    display: none;
+  }
+}
+.ride-sign-day {
+  margin-left: 0.375rem;
+  padding-inline: 0.25rem;
+  background: var(--color-safety);
+}
+.ride-time {
+  padding: 0.25rem 0.5rem 0.3125rem;
+  border-radius: 3px;
+  background: var(--color-board);
+  color: var(--color-lamp);
+}
+.ride-signs > .ride-time::after {
+  height: 16px;
+  background: var(--color-board);
+}
+.ride-column {
+  position: absolute;
+  inset: auto 0 1rem;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+  pointer-events: none;
+}
+.ride-controls {
+  display: flex;
+  max-width: 30rem;
+  align-items: center;
+  border: 2px solid var(--color-ink);
+  border-radius: 3px;
+  background: var(--color-enamel);
+  pointer-events: auto;
+}
+.ride-button {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  flex: none;
+  place-items: center;
+  border-right: 2px solid var(--color-ink);
+  cursor: pointer;
+}
+.ride-button:hover {
+  background: var(--color-ink);
+  color: var(--color-enamel);
+}
+/* The slider is a line as well, yellow up to the train. */
+.ride-slider {
+  flex: 1;
+  min-width: 0;
+  margin-inline: 0.875rem;
+  height: 2.75rem;
+  appearance: none;
+  background: linear-gradient(to right, var(--color-safety) calc(var(--at) * 100%), var(--color-ink) 0) center / 100% 0.375rem no-repeat;
+  cursor: pointer;
+}
+.ride-slider::-webkit-slider-thumb {
+  width: 1.75rem;
+  height: 1.75rem;
+  appearance: none;
+  border: 4px solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-enamel);
+}
+.ride-slider::-moz-range-thumb {
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 4px solid var(--color-ink);
+  border-radius: 50%;
+  background: var(--color-enamel);
+}
+@media (min-width: 40rem) {
+  .ride-column {
+    padding-inline: 2rem;
+  }
+  .ride-signs > * {
+    font-size: 1.5rem;
+  }
+}
+
+/* The ticket in 3D. The picture is a little wider than the column, so the ticket has room to turn. */
+.ticket-stage {
+  position: relative;
+  display: grid;
+  height: clamp(15.5rem, 46vw, 29rem);
+  margin-top: 1rem;
+  place-items: center;
+}
+.ticket-picture {
+  position: absolute;
+  inset: 0 -1rem -3rem;
+  touch-action: pan-y pinch-zoom; /* swiping up and down still scrolls the page */
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 400ms;
+}
+.ticket-picture:active {
+  cursor: grabbing;
+}
+.ticket-stage[data-ready='false'] .ticket-picture {
+  opacity: 0;
+}
+
+/* A printed ticket: the platform edge on top, and a stub to tear off. */
+.ticket {
+  position: relative;
+  display: grid;
+  border-radius: 6px;
+  background:
+    radial-gradient(circle at 5px 5px, rgb(21 24 28 / 0.22) 2.2px, transparent 2.6px) 0 0 / 10px 10px repeat-x,
+    linear-gradient(var(--color-safety), var(--color-safety)) top / 100% 10px no-repeat,
+    #fff;
+  padding-top: 10px;
+  box-shadow: 0 14px 30px -18px rgb(21 24 28 / 0.55);
+  overflow: hidden;
+}
+.ticket[data-cancelled='true'] {
+  filter: grayscale(1);
+  opacity: 0.7;
+}
+.ticket-stub {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  padding: 1.5rem 1.25rem;
+  border-top: 3px dashed var(--color-paving);
+  text-align: center;
+}
+/* The holes at both ends of the tear line. */
+.ticket-stub::before,
+.ticket-stub::after {
+  content: '';
+  position: absolute;
+  top: calc(-0.75rem - 1.5px);
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--color-enamel);
+}
+.ticket-stub::before {
+  left: -0.75rem;
+}
+.ticket-stub::after {
+  right: -0.75rem;
+}
+@media (min-width: 48rem) {
+  .ticket {
+    grid-template-columns: minmax(0, 1fr) 15.5rem;
+  }
+  .ticket-stub {
+    border-top: 0;
+    border-left: 3px dashed var(--color-paving);
+  }
+  .ticket-stub::before,
+  .ticket-stub::after {
+    left: calc(-0.75rem - 1.5px);
+    right: auto;
+  }
+  .ticket-stub::before {
+    top: calc(-0.75rem - 10px);
+  }
+  .ticket-stub::after {
+    top: auto;
+    bottom: -0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

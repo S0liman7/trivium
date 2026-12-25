@@ -1,0 +1,39 @@
+{
+  "name": "trivium",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Train reservation web app: search trips, choose a seat, book it. client/ is React + Vite, server/ is Express + Prisma (SQLite).",
+  "engines": {
+    "node": ">=22.22"
+  },
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "scripts": {
+    "postinstall": "prisma generate --no-hints --schema server/prisma/schema.prisma",
+    "setup": "node scripts/setup.mjs",
+    "prestart": "node scripts/setup.mjs && vite build client --logLevel warn",
+    "start": "node server/src/index.ts --site",
+    "predev": "node scripts/setup.mjs",
+    "dev": "concurrently --kill-others --passthrough-arguments --names api,web --prefix-colors yellow,cyan \"node --watch-path=server/src server/src/index.ts\" \"vite client {@}\" --",
+    "make-admin": "node server/prisma/make-admin.ts",
+    "test": "npm test --workspaces",
+    "typecheck": "tsc -p server && tsc -p client",
+    "build": "vite build client"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "typescript": "~6.0.3"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.3",
+    "effect": "^3.22.6"
+  },
+  "allowScripts": {
+    "@prisma/client@6.19.3": true,
+    "@prisma/engines@6.19.3": true,
+    "prisma@6.19.3": true
+  }
+}

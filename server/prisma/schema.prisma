@@ -1,0 +1,203 @@
+// Trivium data model.
+// All times are stored in UTC and shown in Turkish station time (see src/lib/time.ts).
+// All money is stored in kuruş (1 TL = 100 kuruş), so there are no rounding errors.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PASSENGER
+  ADMIN
+}
+
+enum SeatClass {
+  FIRST
+  STANDARD
+}
+
+enum SeatPosition {
+  WINDOW
+  AISLE
+}
+
+enum ClaimState {
+  HELD
+  BOOKED
+}
+
+enum BookingStatus {
+  CONFIRMED
+  CANCELLED
+}
+
+model User {
+  id           Int         @id @default(autoincrement())
+  email        String      @unique
+  passwordHash String
+  name         String
+  role         Role        @default(PASSENGER)
+  createdAt    DateTime    @default(now())
+  claims       SeatClaim[]
+  bookings     Booking[]
+}
+
+model Station {
+  id         Int     @id @default(autoincrement())
+  code       String  @unique // IST
+  name       String // Istanbul Söğütlüçeşme
+  city       String // Istanbul
+  latitude   Float? // where it is on the map, in degrees
+  longitude  Float?
+  routesFrom Route[] @relation("RouteFrom")
+  routesTo   Route[] @relation("RouteTo")
+}
+
+/// A direct connection from one station to another. The way back is its own route.
+model Route {
+  id              Int     @id @default(autoincrement())
+  fromId          Int
+  toId            Int
+  distanceKm      Int
+  durationMinutes Int // the usual travel time; a trip can differ
+  basePriceKurus  Int // standard class, before the day and time are taken into account
+  from            Station @relation("RouteFrom", fields: [fromId], references: [id], onDelete: Restrict)
+  to              Station @relation("RouteTo", fields: [toId], references: [id], onDelete: Restrict)
+  trips           Trip[]
+
+  @@unique([fromId, toId])
+}
+
+model Train {
+  id        Int        @id @default(autoincrement())
+  code      String     @unique // TR-01
+  name      String
+  carriages Carriage[]
+  seats     Seat[]
+  trips     Trip[]
+}
+
+model Carriage {
+  id        Int       @id @default(autoincrement())
+  trainId   Int
+  number    Int // 1 is right behind the engine
+  seatClass SeatClass
+  train     Train     @relation(fields: [trainId], references: [id], onDelete: Cascade)
+  seats     Seat[]
+
+  @@unique([trainId, number])
+}
+
+/// One physical seat. The id is the carriage number plus the seat, such as "2-4A",
+/// and matches the Seat_4A node inside the 3D model of carriage 2.
+model Seat {
+  trainId    Int
+  id         String
+  carriageId Int
+  row        Int
+  letter     String
+  position   SeatPosition
+  train      Train        @relation(fields: [trainId], references: [id], onDelete: Cascade)
+  carriage   Carriage     @relation(fields: [carriageId], references: [id], onDelete: Cascade)
+  claims     SeatClaim[]
+
+  @@id([trainId, id])
+  @@index([carriageId])
+}
+
+/// One train leaving on one date.
+model Trip {
+  id             Int         @id @default(autoincrement())
+  routeId        Int
+  trainId        Int
+  departureAt    DateTime
+  arrivalAt      DateTime
+  basePriceKurus Int // standard class on this trip
+  route          Route       @relation(fields: [routeId], references: [id], onDelete: Restrict)
+  train          Train       @relation(fields: [trainId], references: [id], onDelete: Restrict)
+  claims         SeatClaim[]
+  tickets        Ticket[]
+
+  @@unique([id, trainId]) // lets SeatClaim prove that its seat is on this trip's train
+  @@unique([trainId, departureAt])
+  @@index([routeId, departureAt])
+  @@index([departureAt])
+}
+
+/// Who has a seat on a trip right now, either on hold or booked. No row means the seat is free.
+/// The unique constraint on (tripId, seatId) is what makes a double booking impossible.
+model SeatClaim {
+  id            Int        @id @default(autoincrement())
+  tripId        Int
+  trainId       Int
+  seatId        String
+  seatClass     SeatClass
+  userId        Int
+  state         ClaimState
+  priceKurus    Int // fixed when the seat is chosen, so it cannot change during checkout
+  holdExpiresAt DateTime? // set while HELD
+  bookingId     Int? // set once BOOKED
+  trip          Trip       @relation(fields: [tripId, trainId], references: [id, trainId], onDelete: Cascade, onUpdate: Restrict)
+  seat          Seat       @relation(fields: [trainId, seatId], references: [trainId, id], onDelete: Restrict, onUpdate: Restrict)
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  booking       Booking?   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+
+  @@unique([tripId, seatId])
+  @@index([bookingId])
+  @@index([userId])
+  @@index([state, holdExpiresAt])
+}
+
+model Booking {
+  id           Int           @id @default(autoincrement())
+  reference    String        @unique // TR-7K4M9QXR
+  userId       Int
+  status       BookingStatus @default(CONFIRMED)
+  contactEmail String
+  contactPhone String?
+  totalKurus   Int
+  requestId    String? // sent by the browser, so pressing Pay twice makes one booking
+  createdAt    DateTime
+  cancelledAt  DateTime?
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  passengers   Passenger[]
+  tickets      Ticket[]
+  claims       SeatClaim[]
+
+  @@unique([userId, requestId])
+  @@index([createdAt])
+}
+
+model Passenger {
+  id        Int      @id @default(autoincrement())
+  bookingId Int
+  firstName String
+  lastName  String
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  tickets   Ticket[]
+
+  @@index([bookingId])
+}
+
+/// One passenger on one trip. Tickets stay after a cancellation: they are the history.
+model Ticket {
+  id          Int       @id @default(autoincrement())
+  code        String    @unique // printed in the QR code
+  bookingId   Int
+  passengerId Int
+  tripId      Int
+  seatId      String
+  seatClass   SeatClass
+  priceKurus  Int
+  booking     Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  passenger   Passenger @relation(fields: [passengerId], references: [id], onDelete: Cascade)
+  trip        Trip      @relation(fields: [tripId], references: [id], onDelete: Restrict)
+
+  @@index([bookingId])
+  @@index([tripId])
+}

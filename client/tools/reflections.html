@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="UTF-8" />
+  <title>Trivium: make reflections.bin</title>
+  <!--
+    Makes src/train3d/reflections.bin. Only needed after an update of three that changes how it stores
+    reflections: start `npm run dev`, open http://localhost:5180/tools/reflections.html and put the
+    downloaded file there.
+  -->
+  <p>Working…</p>
+  <script type="module">
+    import { PMREMGenerator, WebGLRenderer } from 'three';
+    import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+    const renderer = new WebGLRenderer();
+    const target = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04, 0.1, 100, { size: 64 });
+    const { width, height } = target;
+    const pixels = new Uint16Array(width * height * 4);
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+
+    // The room is grey, so red says it all. Steps of 0.8% cannot be seen and make the file a third smaller.
+    const greys = Uint16Array.from({ length: width * height }, (_, i) => (pixels[i * 4] + 4) & ~7);
+    const packed = new Response(new Blob([greys]).stream().pipeThrough(new CompressionStream('gzip')));
+
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(await packed.blob());
+    link.download = 'reflections.bin';
+    link.click();
+    document.querySelector('p').textContent = `Done: ${width} × ${height}. The file is in your downloads.`;
+  </script>
+</html>
